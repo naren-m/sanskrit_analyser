@@ -108,3 +108,5 @@ markers = [
 # Gates the whole repo: library, CLIs, tests, examples and scripts. No excludes.
 [tool.smell_lint]
 paths = ["."]
+# .claude/hooks/ holds agent hook scripts: print() to stderr is the hook protocol (#112).
+exclude = [".claude"]
