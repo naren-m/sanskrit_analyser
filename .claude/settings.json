@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "deny": ["Read(./archive/**)"]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/todo_check.py\" --hook"
+          }
+        ]
+      }
+    ]
+  }
+}
