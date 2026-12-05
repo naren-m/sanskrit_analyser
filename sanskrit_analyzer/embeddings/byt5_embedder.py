@@ -75,8 +75,11 @@ class ByT5SanskritEmbedder:
         max_length: int = 1024,
         normalize: bool = True,
         lazy: bool = False,
-        revision: str = _DEFAULT_REVISION,
+        revision: str | None = None,
     ) -> None:
+        # The pinned SHA exists only in the default model's repo.
+        if revision is None:
+            revision = _DEFAULT_REVISION if model_name == _DEFAULT_MODEL else "main"
         self.model_name = model_name
         self.device = device or _auto_device()
         self.max_length = max_length

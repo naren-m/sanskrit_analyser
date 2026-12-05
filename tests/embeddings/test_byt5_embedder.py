@@ -6,7 +6,6 @@ import torch
 
 from sanskrit_analyzer.embeddings.byt5_embedder import (
     _DEFAULT_D_MODEL,
-    _DEFAULT_REVISION,
     ByT5SanskritEmbedder,
     _masked_mean_pool,
 )
@@ -72,10 +71,17 @@ class TestByT5SanskritEmbedderConstruction:
         # byt5-small has d_model=1472
         assert embedder.embedding_dim == 1472
 
-    def test_default_revision_is_pinned(self):
-        embedder = ByT5SanskritEmbedder(lazy=True)
-        assert embedder.revision == _DEFAULT_REVISION
-        assert embedder.revision == "c0d2ada54f3d19903149425aa888a203601423f8"
+    @pytest.mark.parametrize(
+        "kwargs, expected_revision",
+        [
+            ({}, "c0d2ada54f3d19903149425aa888a203601423f8"),
+            ({"model_name": "google/byt5-small"}, "main"),
+            ({"model_name": "google/byt5-small", "revision": "abc"}, "abc"),
+        ],
+    )
+    def test_default_revision_is_pinned(self, kwargs, expected_revision):
+        embedder = ByT5SanskritEmbedder(lazy=True, **kwargs)
+        assert embedder.revision == expected_revision
 
     @pytest.mark.parametrize(
         "model_name, expected_dim",
