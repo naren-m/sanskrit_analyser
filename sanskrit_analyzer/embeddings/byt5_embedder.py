@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 _DEFAULT_MODEL = "chronbmm/sanskrit5-multitask"
 
 # Pinned so an upstream re-upload cannot silently change the produced vectors.
-# TODO: replace this tag with a specific commit SHA once one is confirmed.
+# TODO(#113): replace this tag with a specific commit SHA once one is confirmed.
 _DEFAULT_REVISION = "main"
 
 # Native ``d_model`` of the default model (ByT5-small backbone). Used only for
