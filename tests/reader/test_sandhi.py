@@ -2,11 +2,15 @@
 from __future__ import annotations
 
 import csv
+import logging
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
+import vidyut.prakriya
 
 from sanskrit_analyzer.prakriya import sutra_index
+from sanskrit_analyzer.reader import derive, sandhi
 from sanskrit_analyzer.reader import read as read_mod
 from sanskrit_analyzer.reader.sandhi import rejoin, split_is_licensed
 from sanskrit_analyzer.vidyut_data import resolve_data_dir
@@ -37,15 +41,78 @@ CASES = {
 }
 
 
-@pytest.mark.parametrize("text,padas,ok,sutra", CASES.values(), ids=CASES.keys())
-def test_split_is_licensed(text, padas, ok, sutra):
-    lic = split_is_licensed(text, padas)
+needs_derive_vakyas = pytest.mark.skipif(
+    not hasattr(vidyut.prakriya.Vyakarana, "derive_vakyas"),
+    reason="installed vidyut has no Vyakarana.derive_vakyas",
+)
+_VISARGA = "Pada.from_text keeps a final H literal, so visarga sandhi never applies"
+#: CASES rows that pass with "rules" but not with "vidyut"
+VIDYUT_XFAIL = {
+    "rAmaH gacCati": _VISARGA,
+    "saNgaH astu": _VISARGA,
+    "BG 2.47 full": _VISARGA,
+    "punar api": "licensed, but the vidyut trace has only 8.4.68, not 8.3.15",
+}
+BACKEND_CASES = [
+    pytest.param("rules", *case, id=f"rules-{name}") for name, case in CASES.items()
+] + [
+    pytest.param(
+        "vidyut", *case, id=f"vidyut-{name}",
+        marks=[needs_derive_vakyas] + (
+            [pytest.mark.xfail(reason=VIDYUT_XFAIL[name], strict=True)]
+            if name in VIDYUT_XFAIL else []
+        ),
+    )
+    for name, case in CASES.items()
+]
+
+
+@pytest.mark.parametrize("backend,text,padas,ok,sutra", BACKEND_CASES)
+def test_split_is_licensed(backend, text, padas, ok, sutra):
+    lic = split_is_licensed(text, padas, backend=backend)
     assert lic.ok is ok
     if ok:
-        cited = {j.sutra.split()[0] for j in lic.rejoin.junctions if j.sutra}
+        # the rule table puts one citation first; vidyut lists the whole trace
+        cited = {code for j in lic.rejoin.junctions if j.sutra
+                 for code in (j.sutra.split()[:1] if backend == "rules" else j.sutra.split())}
         assert sutra in cited
+        if backend == "vidyut":
+            assert lic.unruled == ()
     else:
         assert lic.rejoin is None
+
+
+@needs_derive_vakyas
+@pytest.mark.parametrize("padas,surfaces", [
+    (["tad", "hitam"], ["tadDitam", "tadhitam"]),
+    (["tat", "SrutvA"], ["tacCrutvA", "tacSrutvA"]),
+])
+def test_vidyut_rejoin_keeps_optional_variants(padas, surfaces):
+    assert sorted(r.surface for r in rejoin(padas, backend="vidyut")) == sorted(surfaces)
+
+
+def test_vidyut_rejoin_dedupes_surfaces(monkeypatch):
+    # faked joiner, so this also runs where derive_vakyas is absent
+    class Fake:
+        def derive_vakyas(self, padas):
+            return [SimpleNamespace(text=t, history=[]) for t in ("ab", "ab", "ac")]
+
+    monkeypatch.setattr(vidyut.prakriya, "Vyakarana", Fake)
+    monkeypatch.setattr(vidyut.prakriya, "Pada", SimpleNamespace(from_text=str))
+    monkeypatch.setattr(derive, "_vyakarana", Fake)
+    assert [r.surface for r in rejoin(["a", "b"], backend="vidyut")] == ["ab", "ac"]
+
+
+def test_backend_falls_back_once_and_rejects_unknown(monkeypatch, caplog):
+    monkeypatch.setattr(vidyut.prakriya, "Vyakarana", type("NoVakyas", (), {}))
+    monkeypatch.setattr(sandhi, "_warned_no_derive_vakyas", False)
+    padas = ["rAmaH", "gacCati"]
+    with caplog.at_level(logging.WARNING, logger=sandhi.__name__):
+        assert rejoin(padas, backend="vidyut") == rejoin(padas)
+        assert split_is_licensed("rAmo gacCati", padas, backend="vidyut").ok
+    assert [r.levelno for r in caplog.records if r.name == sandhi.__name__] == [logging.WARNING]
+    with pytest.raises(ValueError, match="unknown sandhi backend"):
+        rejoin(padas, backend="nope")
 
 
 def test_rejoin_lists_every_rule_and_marks_verbatim():

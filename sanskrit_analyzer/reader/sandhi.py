@@ -2,10 +2,13 @@
 from __future__ import annotations
 
 import csv
+import logging
 import re
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 # Vowel sandhi at a compound-member boundary: (last of left, first of right) -> joined.
 _SAVARNA = {"a": "A", "i": "I", "u": "U", "f": "F"}
@@ -36,9 +39,17 @@ _RULE_FILES = ("sandhi-rules-full.csv", "sandhi-rules-extra.csv")
 MAX_SURFACES = 512  # cap on partial joins kept per junction, so output cannot explode
 
 
+BACKENDS = ("rules", "vidyut")
+_warned_no_derive_vakyas = False
+
+
 @dataclass(frozen=True)
 class Junction:
-    """One pada boundary: the rule row used, or ``rule=None`` for a verbatim join."""
+    """One pada boundary: the rule row used, or ``rule=None`` for a verbatim join.
+
+    The vidyut backend does not report boundaries: it gives one junction for the whole
+    join (``first`` is all the padas, ``second`` is empty, ``rule="vidyut"``).
+    """
     first: str
     second: str
     result: str
@@ -91,16 +102,52 @@ def _options(left: str, right: str, left_room: int, right_room: int):
                    Junction(f, s, row["result_slp1"], row["sutra"], row["sandhi_name"]))
 
 
-def rejoin(padas: list[str]) -> list[Rejoin]:
-    """Join adjacent SLP1 padas with the rule table; return every licensed surface.
+def _has_derive_vakyas() -> bool:
+    """True when the installed vidyut can join padas; logs once when it cannot."""
+    global _warned_no_derive_vakyas
+    from vidyut.prakriya import Vyakarana
 
-    Each rule row matching a junction (suffix of the left pada, prefix of the right)
-    gives its own result. A junction with no row joins verbatim, marked ``rule=None``.
-    Partial joins are deduped and capped at ``MAX_SURFACES``.
+    if hasattr(Vyakarana, "derive_vakyas"):
+        return True
+    if not _warned_no_derive_vakyas:
+        logger.warning("vidyut has no Vyakarana.derive_vakyas; using the rules sandhi backend")
+        _warned_no_derive_vakyas = True
+    return False
+
+
+def _vidyut_rejoin(padas: list[str]) -> list[Rejoin]:
+    """Join padas with vidyut; one result per distinct surface (no spaces or avagraha)."""
+    from vidyut.prakriya import Pada, Source
+
+    from sanskrit_analyzer.reader.derive import _vyakarana
+
+    out: dict[str, Rejoin] = {}
+    for p in _vyakarana().derive_vakyas([Pada.from_text(x) for x in padas]):
+        codes = dict.fromkeys(s.code for s in p.history if s.source == Source.Ashtadhyayi)
+        junctions = ()
+        if len(padas) > 1:
+            junctions = (Junction(" ".join(padas), "", p.text,
+                                  " ".join(codes) or None, "vidyut"),)
+        out.setdefault(p.text, Rejoin(p.text, junctions))
+    return list(out.values())
+
+
+def rejoin(padas: list[str], *, backend: str = "rules") -> list[Rejoin]:
+    """Join adjacent SLP1 padas; return every licensed surface.
+
+    ``backend="vidyut"`` uses vidyut's Pāṇinian joiner, and falls back to the rule
+    table when the installed vidyut lacks it. With the default ``"rules"``, each rule
+    row matching a junction (suffix of the left pada, prefix of the right) gives its
+    own result. A junction with no row joins verbatim, marked ``rule=None``. Partial
+    joins are deduped and capped at ``MAX_SURFACES``.
     """
+    if backend not in BACKENDS:
+        raise ValueError(f"unknown sandhi backend {backend!r}; expected one of {BACKENDS}")
     padas = [p for p in padas if p]
     if not padas:
         return []
+    if backend == "vidyut" and _has_derive_vakyas():
+        return _vidyut_rejoin(padas)
     # state: (surface so far, junctions, letters of padas[i] already consumed on the left)
     states: list[tuple[str, tuple[Junction, ...], int]] = [("", (), 0)]
     for i in range(len(padas) - 1):
@@ -128,7 +175,7 @@ def _fold(s: str) -> str:
     return re.sub(r"[^A-Za-z]", "", s).rstrip("Hsr")
 
 
-def split_is_licensed(text_slp1: str, padas: list[str]) -> Licence:
+def split_is_licensed(text_slp1: str, padas: list[str], *, backend: str = "rules") -> Licence:
     """True when some ``rejoin(padas)`` surface equals the input after folding.
 
     Folding removes spaces, avagraha and the final visarga on both sides.
@@ -136,7 +183,7 @@ def split_is_licensed(text_slp1: str, padas: list[str]) -> Licence:
     matching join, or in the first join when none matches.
     """
     target = _fold(text_slp1)
-    joins = rejoin(padas)
+    joins = rejoin(padas, backend=backend)
     for r in joins:
         if _fold(r.surface) == target:
             return Licence(True, r, tuple(j for j in r.junctions if j.rule is None))
