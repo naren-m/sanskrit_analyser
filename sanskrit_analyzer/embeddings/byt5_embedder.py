@@ -18,8 +18,8 @@ logger = logging.getLogger(__name__)
 _DEFAULT_MODEL = "chronbmm/sanskrit5-multitask"
 
 # Pinned so an upstream re-upload cannot silently change the produced vectors.
-# TODO(#113): replace this tag with a specific commit SHA once one is confirmed.
-_DEFAULT_REVISION = "main"
+# The SHA is the upstream commit of 2024-05-09.
+_DEFAULT_REVISION = "c0d2ada54f3d19903149425aa888a203601423f8"
 
 # Native ``d_model`` of the default model (ByT5-small backbone). Used only for
 # the empty-input fast path so it can return a correctly-shaped ``(0, d)``
@@ -75,8 +75,11 @@ class ByT5SanskritEmbedder:
         max_length: int = 1024,
         normalize: bool = True,
         lazy: bool = False,
-        revision: str = _DEFAULT_REVISION,
+        revision: str | None = None,
     ) -> None:
+        # The pinned SHA exists only in the default model's repo.
+        if revision is None:
+            revision = _DEFAULT_REVISION if model_name == _DEFAULT_MODEL else "main"
         self.model_name = model_name
         self.device = device or _auto_device()
         self.max_length = max_length
