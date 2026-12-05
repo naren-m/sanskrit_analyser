@@ -34,6 +34,7 @@ CASES = {
     "tad hitam": ("tadDitam", ["tad", "hitam"], True, "8.4.62"),
     "saNgaH astu": ("saNgo'stu", ["saNgaH", "astu"], True, "6.1.113"),
     "punar api": ("punarapi", ["punar", "api"], True, "8.3.15"),
+    "punaH api (r-stem)": ("punarapi", ["punaH", "api"], True, "8.4.68"),
     "rAmas calati": ("rAmaScalati", ["rAmas", "calati"], True, "8.3.34"),
     "BG 2.47 full": (BG_2_47, BG_2_47_PADAS, True, "6.1.113"),
     "BG 2.20 hanyate dropped": (BG_2_20, [p for p in BG_2_20_PADAS if p != "hanyate"], False, None),
@@ -45,24 +46,20 @@ needs_derive_vakyas = pytest.mark.skipif(
     not hasattr(vidyut.prakriya.Vyakarana, "derive_vakyas"),
     reason="installed vidyut has no Vyakarana.derive_vakyas",
 )
-_VISARGA = "Pada.from_text keeps a final H literal, so visarga sandhi never applies"
-#: CASES rows that pass with "rules" but not with "vidyut"
-VIDYUT_XFAIL = {
-    "rAmaH gacCati": _VISARGA,
-    "saNgaH astu": _VISARGA,
-    "BG 2.47 full": _VISARGA,
-    "punar api": "licensed, but the vidyut trace has only 8.4.68, not 8.3.15",
+#: CASES rows a backend is known to fail
+XFAIL = {
+    ("rules", "punaH api (r-stem)"): "the rule table reads every final H as s",
+    ("vidyut", "punar api"): "licensed, but the vidyut trace has only 8.4.68, not 8.3.15",
 }
 BACKEND_CASES = [
-    pytest.param("rules", *case, id=f"rules-{name}") for name, case in CASES.items()
-] + [
     pytest.param(
-        "vidyut", *case, id=f"vidyut-{name}",
-        marks=[needs_derive_vakyas] + (
-            [pytest.mark.xfail(reason=VIDYUT_XFAIL[name], strict=True)]
-            if name in VIDYUT_XFAIL else []
+        backend, *case, id=f"{backend}-{name}",
+        marks=([needs_derive_vakyas] if backend == "vidyut" else []) + (
+            [pytest.mark.xfail(reason=XFAIL[backend, name], strict=True)]
+            if (backend, name) in XFAIL else []
         ),
     )
+    for backend in sandhi.BACKENDS
     for name, case in CASES.items()
 ]
 
@@ -75,7 +72,11 @@ def test_split_is_licensed(backend, text, padas, ok, sutra):
         # the rule table puts one citation first; vidyut lists the whole trace
         cited = {code for j in lic.rejoin.junctions if j.sutra
                  for code in (j.sutra.split()[:1] if backend == "rules" else j.sutra.split())}
-        assert sutra in cited
+        wanted = {sutra}
+        if backend == "vidyut" and "–" in sutra:  # a range label; the trace cites one sūtra
+            first, last = sutra.split("–")
+            wanted = {first, f"{first.rsplit('.', 1)[0]}.{last}"}
+        assert wanted & cited
         if backend == "vidyut":
             assert lic.unruled == ()
     else:
@@ -91,16 +92,28 @@ def test_vidyut_rejoin_keeps_optional_variants(padas, surfaces):
     assert sorted(r.surface for r in rejoin(padas, backend="vidyut")) == sorted(surfaces)
 
 
-def test_vidyut_rejoin_dedupes_surfaces(monkeypatch):
+def test_vidyut_rejoin_dedupes_surfaces(monkeypatch, caplog):
     # faked joiner, so this also runs where derive_vakyas is absent
+    calls = []
+
     class Fake:
         def derive_vakyas(self, padas):
+            calls.append(padas)
             return [SimpleNamespace(text=t, history=[]) for t in ("ab", "ab", "ac")]
 
     monkeypatch.setattr(vidyut.prakriya, "Vyakarana", Fake)
     monkeypatch.setattr(vidyut.prakriya, "Pada", SimpleNamespace(from_text=str))
     monkeypatch.setattr(derive, "_vyakarana", Fake)
     assert [r.surface for r in rejoin(["a", "b"], backend="vidyut")] == ["ab", "ac"]
+    # each final H is tried as s and r, and the combinations are capped
+    calls.clear()
+    rejoin(["aH", "bH"], backend="vidyut")
+    assert calls == [["as", "bs"], ["as", "br"], ["ar", "bs"], ["ar", "br"]]
+    calls.clear()
+    monkeypatch.setattr(sandhi, "MAX_SURFACES", 3)
+    rejoin(["aH", "bH"], backend="vidyut")
+    assert len(calls) == 3
+    assert "3 of 4" in caplog.text
 
 
 def test_backend_falls_back_once_and_rejects_unknown(monkeypatch, caplog):

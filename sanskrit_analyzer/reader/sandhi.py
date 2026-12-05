@@ -6,6 +6,8 @@ import logging
 import re
 from dataclasses import dataclass
 from functools import lru_cache
+from itertools import islice, product
+from math import prod
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -116,19 +118,29 @@ def _has_derive_vakyas() -> bool:
 
 
 def _vidyut_rejoin(padas: list[str]) -> list[Rejoin]:
-    """Join padas with vidyut; one result per distinct surface (no spaces or avagraha)."""
+    """Join padas with vidyut; one result per distinct surface (no spaces or avagraha).
+
+    A final visarga stands for ``s`` or ``r`` and vidyut keeps ``H`` as written, so
+    every s/r combination is derived, up to ``MAX_SURFACES`` combinations.
+    """
     from vidyut.prakriya import Pada, Source
 
     from sanskrit_analyzer.reader.derive import _vyakarana
 
+    options = [(p[:-1] + "s", p[:-1] + "r") if p.endswith("H") else (p,) for p in padas]
+    total = prod(map(len, options))
+    if total > MAX_SURFACES:
+        logger.warning("vidyut sandhi: trying %d of %d visarga s/r combinations",
+                       MAX_SURFACES, total)
     out: dict[str, Rejoin] = {}
-    for p in _vyakarana().derive_vakyas([Pada.from_text(x) for x in padas]):
-        codes = dict.fromkeys(s.code for s in p.history if s.source == Source.Ashtadhyayi)
-        junctions = ()
-        if len(padas) > 1:
-            junctions = (Junction(" ".join(padas), "", p.text,
-                                  " ".join(codes) or None, "vidyut"),)
-        out.setdefault(p.text, Rejoin(p.text, junctions))
+    for combo in islice(product(*options), MAX_SURFACES):
+        for p in _vyakarana().derive_vakyas([Pada.from_text(x) for x in combo]):
+            codes = dict.fromkeys(s.code for s in p.history if s.source == Source.Ashtadhyayi)
+            junctions = ()
+            if len(padas) > 1:
+                junctions = (Junction(" ".join(padas), "", p.text,
+                                      " ".join(codes) or None, "vidyut"),)
+            out.setdefault(p.text, Rejoin(p.text, junctions))
     return list(out.values())
 
 
