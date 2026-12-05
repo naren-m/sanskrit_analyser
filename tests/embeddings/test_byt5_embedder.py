@@ -75,6 +75,7 @@ class TestByT5SanskritEmbedderConstruction:
     def test_default_revision_is_pinned(self):
         embedder = ByT5SanskritEmbedder(lazy=True)
         assert embedder.revision == _DEFAULT_REVISION
+        assert embedder.revision == "c0d2ada54f3d19903149425aa888a203601423f8"
 
     @pytest.mark.parametrize(
         "model_name, expected_dim",
