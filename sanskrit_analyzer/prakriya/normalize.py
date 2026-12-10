@@ -18,6 +18,12 @@ _STRIP = re.compile(r"[।॥|]+|[०-९0-9]+[.०-९0-9]*")
 _WS = re.compile(r"\s+")
 _IAST_DIACRITICS = re.compile(r"[āīūṛṝḷḹēōṃḥñṅṇṭḍśṣ]", re.IGNORECASE)
 _ASCII_UPPER = re.compile(r"[A-Z]")
+# Legacy Devanagari encodings: some sources (the IITK Rāmāyaṇa, the gita pack) write
+# vocalic long ṝ as ृ + nukta (पितृ़न्), and carry stray nuktas and the vowel sign
+# oe (U+093A) that Sanskrit never uses. The transliterator passes them through as
+# non-ASCII bytes, which then crash vidyut's 128-entry ASCII table.
+_LONG_RR = re.compile("\u0943\u093c")
+_STRAY_MARKS = re.compile("[\u093a\u093c]")
 
 
 @dataclass(frozen=True)
@@ -30,9 +36,10 @@ class NormalizedInput:
 
 def normalize(text: str) -> NormalizedInput:
     raw = text or ""
+    text = _STRAY_MARKS.sub("", _LONG_RR.sub("\u0944", raw))
     # Strip daṇḍas/digits BEFORE detection: a Devanagari daṇḍa or verse number
     # after an IAST line would otherwise mislead detect_script.
-    stripped = _WS.sub(" ", _STRIP.sub(" ", raw)).strip()
+    stripped = _WS.sub(" ", _STRIP.sub(" ", text)).strip()
     if not stripped:
         return NormalizedInput(raw=raw, script="unknown", slp1="", words=[])
     script = detect_script(stripped)
