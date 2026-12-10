@@ -38,6 +38,8 @@ CASES = {
     "rAmas calati": ("rAmaScalati", ["rAmas", "calati"], True, "8.3.34"),
     "BG 2.47 full": (BG_2_47, BG_2_47_PADAS, True, "6.1.113"),
     "BG 2.20 hanyate dropped": (BG_2_20, [p for p in BG_2_20_PADAS if p != "hanyate"], False, None),
+    "non-SLP1 IAST pada": ("kṛṣṇaH gacCati", ["kṛṣṇaH", "gacCati"], False, None),
+    "non-SLP1 Devanagari pada": ("rAmo kfzRa", ["rAmaH", "कृष्ण"], False, None),
     "Ram doubled tvam": (RAMA_TEXT, RAMA_PADAS, False, None),
 }
 
@@ -114,6 +116,35 @@ def test_vidyut_rejoin_dedupes_surfaces(monkeypatch, caplog):
     rejoin(["aH", "bH"], backend="vidyut")
     assert len(calls) == 3
     assert "3 of 4" in caplog.text
+
+
+def test_vidyut_panic_falls_back_to_rules_once(monkeypatch, caplog):
+    class PanicException(BaseException):  # same name and base as pyo3_runtime.PanicException
+        pass
+
+    seen = []
+
+    class Boom:
+        def derive_vakyas(self, padas):
+            seen.append(padas)
+            raise exc
+
+    monkeypatch.setattr(vidyut.prakriya, "Vyakarana", Boom)
+    monkeypatch.setattr(vidyut.prakriya, "Pada", SimpleNamespace(from_text=str))
+    monkeypatch.setattr(derive, "_vyakarana", Boom)
+    monkeypatch.setattr(sandhi, "_warned_panic", False)
+    padas = ["rAmaH", "gacCati"]
+    exc = PanicException("index out of bounds")
+    with caplog.at_level(logging.WARNING, logger=sandhi.__name__):
+        assert rejoin(padas, backend="vidyut") == rejoin(padas)
+        assert rejoin(padas, backend="vidyut") == rejoin(padas)
+    assert len([r for r in caplog.records if r.name == sandhi.__name__]) == 1
+    seen.clear()  # a non-SLP1 pada never reaches vidyut
+    assert rejoin(["kṛṣṇaH", "gacCati"], backend="vidyut") == rejoin(["kṛṣṇaH", "gacCati"])
+    assert seen == []
+    for exc in (KeyboardInterrupt(), ValueError("x")):  # not panics: must propagate
+        with pytest.raises(type(exc)):
+            rejoin(padas, backend="vidyut")
 
 
 def test_backend_falls_back_once_and_rejects_unknown(monkeypatch, caplog):
