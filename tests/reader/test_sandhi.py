@@ -137,7 +137,7 @@ def test_vidyut_panic_falls_back_to_rules_once(monkeypatch, caplog):
     monkeypatch.setattr(vidyut.prakriya, "Vyakarana", Boom)
     monkeypatch.setattr(vidyut.prakriya, "Pada", SimpleNamespace(from_text=str))
     monkeypatch.setattr(derive, "_vyakarana", Boom)
-    monkeypatch.setattr(sandhi, "_warned_panic", False)
+    monkeypatch.setattr(sandhi, "_WARNED", set())
     padas = ["rAmaH", "gacCati"]
     exc = PanicException("index out of bounds")
     with caplog.at_level(logging.WARNING, logger=sandhi.__name__):
@@ -154,7 +154,7 @@ def test_vidyut_panic_falls_back_to_rules_once(monkeypatch, caplog):
 
 def test_backend_falls_back_once_and_rejects_unknown(monkeypatch, caplog):
     monkeypatch.setattr(vidyut.prakriya, "Vyakarana", type("NoVakyas", (), {}))
-    monkeypatch.setattr(sandhi, "_warned_no_derive_vakyas", False)
+    monkeypatch.setattr(sandhi, "_WARNED", set())
     padas = ["rAmaH", "gacCati"]
     with caplog.at_level(logging.WARNING, logger=sandhi.__name__):
         assert rejoin(padas, backend="vidyut") == rejoin(padas)

@@ -42,9 +42,7 @@ MAX_SURFACES = 512  # cap on partial joins kept per junction, so output cannot e
 
 
 BACKENDS = ("rules", "vidyut")
-_warned_no_derive_vakyas = False
-_warned_non_slp1 = False
-_warned_panic = False
+_WARNED: set[str] = set()  # warning keys already logged in this process
 # SLP1 letters, plus the avagraha, anunasika and danda marks the readers pass through.
 _SLP1_PADA = re.compile(r"[A-Za-z~'|]+")
 _NOT_PANICS = (KeyboardInterrupt, SystemExit, GeneratorExit)
@@ -109,16 +107,21 @@ def _options(left: str, right: str, left_room: int, right_room: int):
                    Junction(f, s, row["result_slp1"], row["sutra"], row["sandhi_name"]))
 
 
+def _warn_once(key: str, msg: str, *args: object) -> None:
+    """Log ``msg`` the first time ``key`` is seen in this process."""
+    if key not in _WARNED:
+        _WARNED.add(key)
+        logger.warning(msg, *args)
+
+
 def _has_derive_vakyas() -> bool:
     """True when the installed vidyut can join padas; logs once when it cannot."""
-    global _warned_no_derive_vakyas
     from vidyut.prakriya import Vyakarana
 
     if hasattr(Vyakarana, "derive_vakyas"):
         return True
-    if not _warned_no_derive_vakyas:
-        logger.warning("vidyut has no Vyakarana.derive_vakyas; using the rules sandhi backend")
-        _warned_no_derive_vakyas = True
+    _warn_once("no_derive_vakyas",
+               "vidyut has no Vyakarana.derive_vakyas; using the rules sandhi backend")
     return False
 
 
@@ -155,22 +158,18 @@ def _vidyut_rejoin_safe(padas: list[str]) -> list[Rejoin] | None:
     None means: a pada is not SLP1 (vidyut's Rust side indexes a 128-entry table by
     byte and panics), or vidyut panicked. Each case logs once per process.
     """
-    global _warned_non_slp1, _warned_panic
-    if not all(_SLP1_PADA.fullmatch(p) for p in padas):
-        if not _warned_non_slp1:
-            logger.warning("vidyut sandhi: non-SLP1 pada %r; using the rules sandhi backend",
-                           next(p for p in padas if not _SLP1_PADA.fullmatch(p)))
-            _warned_non_slp1 = True
+    bad = next((p for p in padas if not _SLP1_PADA.fullmatch(p)), None)
+    if bad is not None:
+        _warn_once("non_slp1", "vidyut sandhi: non-SLP1 pada %r; using the rules sandhi backend",
+                   bad)
         return None
     try:
         return _vidyut_rejoin(padas)
     except BaseException as exc:  # pyo3 PanicException derives from BaseException
         if isinstance(exc, _NOT_PANICS) or type(exc).__name__ != "PanicException":
             raise
-        if not _warned_panic:
-            logger.warning("vidyut sandhi panicked on %r (%s); using the rules sandhi backend",
-                           padas, exc)
-            _warned_panic = True
+        _warn_once("panic", "vidyut sandhi panicked on %r (%s); using the rules sandhi backend",
+                   padas, exc)
         return None
 
 
