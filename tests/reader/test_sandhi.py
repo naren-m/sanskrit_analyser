@@ -26,6 +26,10 @@ BG_2_20_PADAS = ("na jAyate mriyate vA kadAcit na ayaM BUtvA BavitA vA na BUyaH 
 # Doubled-word fixture in the shape of Rām. 2.105.41 (the verse text is not in the repo).
 RAMA_TEXT = "tvaM hi rAjA tvaM pitA"
 RAMA_PADAS = ["tvam", "tvam", "hi", "rAjA", "tvam", "pitA"]
+# BG 1.26 as the 2026-12-10 vidyut bench saw it: the gita pack writes pitṝn as पितृ़न्
+# (ृ + nukta), so a U+093C byte reached derive_vakyas and panicked (#119).
+BG_1_26 = "tatrApaSyatsTitAnpArTaH pitf\u093cnaTa pitAmahAn"
+BG_1_26_PADAS = ["tatra", "apaSyat", "sTitAn", "pArTaH", "pitf\u093cn", "aTa", "pitAmahAn"]
 
 #: (text, padas, licensed, a sūtra code cited by the matching join)
 CASES = {
@@ -38,6 +42,7 @@ CASES = {
     "rAmas calati": ("rAmaScalati", ["rAmas", "calati"], True, "8.3.34"),
     "BG 2.47 full": (BG_2_47, BG_2_47_PADAS, True, "6.1.113"),
     "BG 2.20 hanyate dropped": (BG_2_20, [p for p in BG_2_20_PADAS if p != "hanyate"], False, None),
+    "BG 1.26 nukta pada (#119)": (BG_1_26, BG_1_26_PADAS, True, "6.1.101"),
     "Ram doubled tvam": (RAMA_TEXT, RAMA_PADAS, False, None),
     # non-SLP1 padas: real vidyut panics on these; the vidyut backend must use the rules
     "IAST visarga": ("x", ["rAmaḥ", "calati"], False, None),

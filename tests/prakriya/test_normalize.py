@@ -1,4 +1,6 @@
 """Input normalization: any script -> clean SLP1 word list."""
+import pytest
+
 from sanskrit_analyzer.prakriya.normalize import normalize
 
 
@@ -32,3 +34,13 @@ def test_leading_capital_slp1_not_lowercased():
 def test_empty_input():
     n = normalize("   ")
     assert n.words == [] and n.slp1 == ""
+
+
+@pytest.mark.parametrize("text,slp1", [
+    ("पितृ़न्", "pitFn"),                     # BG 1.26: ृ + nukta is long ṝ (#119)
+    ("भ्रातृ़न्पौत्रान्", "BrAtFnpOtrAn"),
+    ("स़ञ्जय", "saYjaya"),                    # stray nukta dropped
+    ("त्ऺत", "tta"),                          # stray vowel sign oe (kāṇḍa 7) dropped
+])
+def test_legacy_marks_give_ascii_slp1(text, slp1):
+    assert normalize(text).slp1 == slp1
