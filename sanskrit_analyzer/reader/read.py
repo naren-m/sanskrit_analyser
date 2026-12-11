@@ -280,7 +280,8 @@ def read_words(text: str, proposer: str = "byt5") -> tuple[list[dict[str, Any]],
 
     if proposer == "cascade":
         first = scored("slm")
-        reason = "dp" if first[4] != "slm" else fallback_reason(first[3], slp1, CASCADE_MIN_COVERAGE)
+        reason = ("dp" if first[4] != "slm"
+                  else fallback_reason(first[3], slp1, CASCADE_MIN_COVERAGE))
         if reason is None:
             return first[3], "cascade:slm"
         _, _, _, words, label = max([first, scored("byt5")], key=rank)

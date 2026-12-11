@@ -19,7 +19,7 @@ def _w(surface: str, verified: bool = True) -> dict:
         ([_w("rAmaH")], "rAmogacCati", 0.80, "coverage"),                        # a word dropped
         ([], "rAmogacCati", 0.80, "unverified"),                                 # nothing proposed
         ([_w("rAmaH"), _w("gacCati")], "rAmogacCati", 0.99, "coverage"),         # strict threshold
-        ([_w("rAmaH", False)], "rAmogacCati", 0.80, "unverified"),               # checked before coverage
+        ([_w("rAmaH", False)], "rAmogacCati", 0.80, "unverified"),               # before coverage
     ],
 )
 def test_needs_fallback(words, text, min_cov, want) -> None:
@@ -70,18 +70,19 @@ OTHER = [Hypothesis("rAmo", "rAma", ""), Hypothesis("gacCati", "gam", "")]
         # byt5 scores higher but is unlicensed: the licensed slm split wins.
         ("best", {"slm"}, "best:slm", "rAmaH"),
         ("best", {"byt5"}, "best:byt5", "rAmo"),
-        ("best", set(), "best:byt5", "rAmo"),                       # neither: ties go to ByT5
+        # neither licensed: higher score (byt5) wins
+        ("best", set(), "best:byt5", "rAmo"),
         ("best", {"slm", "byt5"}, "best:byt5", "rAmo"),             # both: existing ranking
         ("cascade", {"slm"}, "cascade+byt5[unverified]:slm", "rAmaH"),
         ("cascade", {"byt5"}, "cascade+byt5[unverified]:byt5", "rAmo"),
     ],
 )
-def test_licensed_split_ranks_first(monkeypatch, proposer, licensed, want_label, want_first) -> None:
+def test_licensed_split_ranks_first(
+    monkeypatch, proposer, licensed, want_label, want_first,
+) -> None:
     outputs = {"slm": FULL, "byt5": OTHER}
-    cur: list[str] = []
 
     def propose(text, name):
-        cur.append(name)
         return outputs[name], name
 
     def assemble(hyps):
