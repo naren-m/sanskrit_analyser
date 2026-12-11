@@ -41,7 +41,7 @@ CASES = {
     "Ram doubled tvam": (RAMA_TEXT, RAMA_PADAS, False, None),
     # non-SLP1 padas: real vidyut panics on these; the vidyut backend must use the rules
     "IAST visarga": ("x", ["rAmaḥ", "calati"], False, None),
-    "zero-width joiner": ("x", ["aham", "ca\u200d"], False, None),
+    "zero-width joiner": ("ahaM ca\u200d", ["aham", "ca\u200d"], True, "8.3.23"),
     "Devanagari": ("x", ["राम", "गच्छति"], False, None),
 }
 
