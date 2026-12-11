@@ -142,7 +142,7 @@ def _vidyut_or_none(padas: list[str]) -> list[Rejoin] | None:
     >= 128 panics). A Rust panic (``pyo3_runtime.PanicException``, a ``BaseException``)
     is caught too; Ctrl-C and exits are not.
     """
-    if not all(_SLP1_PADA.fullmatch(p[:-1] + "s" if p.endswith("H") else p) for p in padas):
+    if not all(_SLP1_PADA.fullmatch(p) for p in padas):
         _warn_non_slp1()
         return None
     try:
@@ -185,7 +185,8 @@ def rejoin(padas: list[str], *, backend: str = "rules") -> list[Rejoin]:
     """Join adjacent SLP1 padas; return every licensed surface.
 
     ``backend="vidyut"`` uses vidyut's Pāṇinian joiner, and falls back to the rule
-    table when the installed vidyut lacks it, a pada is not SLP1, or vidyut panics. With the default ``"rules"``, each rule
+    table when the installed vidyut lacks it, a pada is not SLP1, or vidyut panics.
+    With the default ``"rules"``, each rule
     row matching a junction (suffix of the left pada, prefix of the right) gives its
     own result. A junction with no row joins verbatim, marked ``rule=None``. Partial
     joins are deduped and capped at ``MAX_SURFACES``.

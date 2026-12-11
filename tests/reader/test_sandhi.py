@@ -123,7 +123,7 @@ class PanicException(BaseException):
 @needs_derive_vakyas
 @pytest.mark.parametrize("padas", [
     ["rAmaḥ", "calati"],        # IAST visarga: real vidyut panics (index out of bounds)
-    ["aham", "ca‍"],       # zero-width joiner
+    ["aham", "ca\u200d"],       # zero-width joiner
     ["राम", "गच्छति"],           # Devanagari
 ])
 @pytest.mark.parametrize("call", [
