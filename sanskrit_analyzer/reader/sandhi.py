@@ -119,6 +119,41 @@ def _has_derive_vakyas() -> bool:
     return False
 
 
+@lru_cache(maxsize=1)
+def _warn_non_slp1() -> None:
+    """Log once per process that padas outside SLP1 are joined by the rules backend."""
+    logger.warning("vidyut sandhi: pada has non-SLP1 characters; using the rules backend")
+
+
+@lru_cache(maxsize=1)
+def _warn_panic() -> None:
+    """Log once per process that vidyut panicked and the rules backend took over."""
+    logger.warning("vidyut sandhi: derive_vakyas panicked; using the rules backend")
+
+
+# SLP1 letters, plus the marks that appear in padas (candrabindu, avagraha, danda, stop).
+_SLP1_PADA = re.compile(r"[A-Za-z~'|.]+")
+
+
+def _vidyut_or_none(padas: list[str]) -> list[Rejoin] | None:
+    """``_vidyut_rejoin``, or ``None`` when vidyut cannot take the padas.
+
+    Non-SLP1 padas never reach vidyut (its akshara table is 128 entries, so a byte
+    >= 128 panics). A Rust panic (``pyo3_runtime.PanicException``, a ``BaseException``)
+    is caught too; Ctrl-C and exits are not.
+    """
+    if not all(_SLP1_PADA.fullmatch(p[:-1] + "s" if p.endswith("H") else p) for p in padas):
+        _warn_non_slp1()
+        return None
+    try:
+        return _vidyut_rejoin(padas)
+    except (KeyboardInterrupt, SystemExit, GeneratorExit):
+        raise
+    except BaseException:  # noqa: BLE001 - pyo3 PanicException derives from BaseException
+        _warn_panic()
+        return None
+
+
 def _vidyut_rejoin(padas: list[str]) -> list[Rejoin]:
     """Join padas with vidyut; one result per distinct surface (no spaces or avagraha).
 
@@ -150,7 +185,7 @@ def rejoin(padas: list[str], *, backend: str = "rules") -> list[Rejoin]:
     """Join adjacent SLP1 padas; return every licensed surface.
 
     ``backend="vidyut"`` uses vidyut's Pāṇinian joiner, and falls back to the rule
-    table when the installed vidyut lacks it. With the default ``"rules"``, each rule
+    table when the installed vidyut lacks it, a pada is not SLP1, or vidyut panics. With the default ``"rules"``, each rule
     row matching a junction (suffix of the left pada, prefix of the right) gives its
     own result. A junction with no row joins verbatim, marked ``rule=None``. Partial
     joins are deduped and capped at ``MAX_SURFACES``.
@@ -161,7 +196,9 @@ def rejoin(padas: list[str], *, backend: str = "rules") -> list[Rejoin]:
     if not padas:
         return []
     if backend == "vidyut" and _has_derive_vakyas():
-        return _vidyut_rejoin(padas)
+        joined = _vidyut_or_none(padas)
+        if joined is not None:
+            return joined
     # state: (surface so far, junctions, letters of padas[i] already consumed on the left)
     states: list[tuple[str, tuple[Junction, ...], int]] = [("", (), 0)]
     for i in range(len(padas) - 1):

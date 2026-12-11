@@ -116,6 +116,52 @@ def test_vidyut_rejoin_dedupes_surfaces(monkeypatch, caplog):
     assert "3 of 4" in caplog.text
 
 
+class PanicException(BaseException):
+    """Stands in for pyo3_runtime.PanicException, which derives from BaseException."""
+
+
+@needs_derive_vakyas
+@pytest.mark.parametrize("padas", [
+    ["rAmaḥ", "calati"],        # IAST visarga: real vidyut panics (index out of bounds)
+    ["aham", "ca‍"],       # zero-width joiner
+    ["राम", "गच्छति"],           # Devanagari
+])
+@pytest.mark.parametrize("call", [
+    lambda padas: rejoin(padas, backend="vidyut"),
+    lambda padas: split_is_licensed("x", padas, backend="vidyut"),
+])
+def test_vidyut_non_slp1_padas_use_rules(padas, call, caplog):
+    sandhi._warn_non_slp1.cache_clear()
+    with caplog.at_level(logging.WARNING, logger=sandhi.__name__):
+        result = call(padas)  # must not raise
+    assert result == (rejoin(padas) if isinstance(result, list)
+                      else split_is_licensed("x", padas))
+    assert "non-SLP1" in caplog.text
+
+
+@pytest.mark.parametrize("exc,propagates", [
+    (PanicException("index out of bounds"), False),
+    (KeyboardInterrupt(), True),
+    (SystemExit(), True),
+])
+def test_vidyut_panic_falls_back_but_not_on_exit(monkeypatch, caplog, exc, propagates):
+    def boom(padas):
+        raise exc
+
+    monkeypatch.setattr(vidyut.prakriya.Vyakarana, "derive_vakyas", boom, raising=False)
+    monkeypatch.setattr(sandhi, "_vidyut_rejoin", boom)
+    sandhi._warn_panic.cache_clear()
+    padas = ["rAmaH", "gacCati"]
+    if propagates:
+        with pytest.raises(type(exc)):
+            rejoin(padas, backend="vidyut")
+        return
+    with caplog.at_level(logging.WARNING, logger=sandhi.__name__):
+        assert rejoin(padas, backend="vidyut") == rejoin(padas)
+        assert split_is_licensed("rAmo gacCati", padas, backend="vidyut").ok
+    assert caplog.text.count("panicked") == 1
+
+
 def test_backend_falls_back_once_and_rejects_unknown(monkeypatch, caplog):
     monkeypatch.setattr(vidyut.prakriya, "Vyakarana", type("NoVakyas", (), {}))
     sandhi._warn_no_derive_vakyas.cache_clear()
