@@ -39,6 +39,10 @@ CASES = {
     "BG 2.47 full": (BG_2_47, BG_2_47_PADAS, True, "6.1.113"),
     "BG 2.20 hanyate dropped": (BG_2_20, [p for p in BG_2_20_PADAS if p != "hanyate"], False, None),
     "Ram doubled tvam": (RAMA_TEXT, RAMA_PADAS, False, None),
+    # non-SLP1 padas: real vidyut panics on these; the vidyut backend must use the rules
+    "IAST visarga": ("x", ["rAmaḥ", "calati"], False, None),
+    "zero-width joiner": ("x", ["aham", "ca\u200d"], False, None),
+    "Devanagari": ("x", ["राम", "गच्छति"], False, None),
 }
 
 
@@ -118,25 +122,6 @@ def test_vidyut_rejoin_dedupes_surfaces(monkeypatch, caplog):
 
 class PanicException(BaseException):
     """Stands in for pyo3_runtime.PanicException, which derives from BaseException."""
-
-
-@needs_derive_vakyas
-@pytest.mark.parametrize("padas", [
-    ["rAmaḥ", "calati"],        # IAST visarga: real vidyut panics (index out of bounds)
-    ["aham", "ca\u200d"],       # zero-width joiner
-    ["राम", "गच्छति"],           # Devanagari
-])
-@pytest.mark.parametrize("call", [
-    lambda padas: rejoin(padas, backend="vidyut"),
-    lambda padas: split_is_licensed("x", padas, backend="vidyut"),
-])
-def test_vidyut_non_slp1_padas_use_rules(padas, call, caplog):
-    sandhi._warn_non_slp1.cache_clear()
-    with caplog.at_level(logging.WARNING, logger=sandhi.__name__):
-        result = call(padas)  # must not raise
-    assert result == (rejoin(padas) if isinstance(result, list)
-                      else split_is_licensed("x", padas))
-    assert "non-SLP1" in caplog.text
 
 
 @pytest.mark.parametrize("exc,propagates", [
