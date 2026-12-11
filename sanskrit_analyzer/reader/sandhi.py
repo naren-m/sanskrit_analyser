@@ -42,7 +42,6 @@ MAX_SURFACES = 512  # cap on partial joins kept per junction, so output cannot e
 
 
 BACKENDS = ("rules", "vidyut")
-_warned_no_derive_vakyas = False
 
 
 @dataclass(frozen=True)
@@ -104,16 +103,19 @@ def _options(left: str, right: str, left_room: int, right_room: int):
                    Junction(f, s, row["result_slp1"], row["sutra"], row["sandhi_name"]))
 
 
+@lru_cache(maxsize=1)
+def _warn_no_derive_vakyas() -> None:
+    """Log the fallback warning; the cache makes it fire once per process."""
+    logger.warning("vidyut has no Vyakarana.derive_vakyas; using the rules sandhi backend")
+
+
 def _has_derive_vakyas() -> bool:
     """True when the installed vidyut can join padas; logs once when it cannot."""
-    global _warned_no_derive_vakyas
     from vidyut.prakriya import Vyakarana
 
     if hasattr(Vyakarana, "derive_vakyas"):
         return True
-    if not _warned_no_derive_vakyas:
-        logger.warning("vidyut has no Vyakarana.derive_vakyas; using the rules sandhi backend")
-        _warned_no_derive_vakyas = True
+    _warn_no_derive_vakyas()
     return False
 
 

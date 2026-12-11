@@ -118,7 +118,7 @@ def test_vidyut_rejoin_dedupes_surfaces(monkeypatch, caplog):
 
 def test_backend_falls_back_once_and_rejects_unknown(monkeypatch, caplog):
     monkeypatch.setattr(vidyut.prakriya, "Vyakarana", type("NoVakyas", (), {}))
-    monkeypatch.setattr(sandhi, "_warned_no_derive_vakyas", False)
+    sandhi._warn_no_derive_vakyas.cache_clear()
     padas = ["rAmaH", "gacCati"]
     with caplog.at_level(logging.WARNING, logger=sandhi.__name__):
         assert rejoin(padas, backend="vidyut") == rejoin(padas)
